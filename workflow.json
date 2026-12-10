@@ -1,0 +1,585 @@
+{
+  "name": "Facebook Ad Library Analyzer (Apify + Gemini)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger",
+      "name": "When clicking ‘Test workflow’",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1120,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "url",
+              "name": "adLibraryUrl",
+              "value": "https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=IN&is_targeted_country=false&media_type=all&q=%22MySivi%22&search_type=keyword_exact_phrase&sort_data[mode]=total_impressions&sort_data[direction]=desc",
+              "type": "string"
+            },
+            {
+              "id": "max",
+              "name": "maxUniqueAds",
+              "value": 10,
+              "type": "number"
+            },
+            {
+              "id": "limit",
+              "name": "apifyResultsLimit",
+              "value": 20,
+              "type": "number"
+            },
+            {
+              "id": "bytes",
+              "name": "mediaInlineLimitBytes",
+              "value": 14680064,
+              "type": "number"
+            },
+            {
+              "id": "wait",
+              "name": "waitSeconds",
+              "value": 15,
+              "type": "number"
+            },
+            {
+              "id": "model",
+              "name": "geminiModel",
+              "value": "gemini-3.8-flash",
+              "type": "string"
+            },
+            {
+              "id": "title",
+              "name": "reportTitle",
+              "value": "Facebook Ad Library Analyzer",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "assignment-config",
+      "name": "Assignment config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -900,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/actors/apify~facebook-ads-scraper/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ startUrls: [{ url: $json.adLibraryUrl }], resultsLimit: $json.apifyResultsLimit }) }}",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "id": "apify-run",
+      "name": "Apify | Run actor + get items",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -660,
+        260
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Apify Header Auth"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// SAMPLE FIELD MAP: update these path lists when sample_ad.json is available.\n// Paths are checked in order. All other nodes use normalized names.\nconst cfg = $(\"Assignment config\").first().json;\nconst maxAds = Number(cfg.maxUniqueAds || 10);\nconst now = Date.now();\n\nconst pick = (obj, paths) => {\n  for (const path of paths) {\n    let value = obj;\n    for (const key of path.split(\".\")) {\n      if (value === null || value === undefined) break;\n      value = value[key];\n    }\n    if (value !== undefined && value !== null && value !== \"\") return value;\n  }\n  return undefined;\n};\n\nconst text = (value) => {\n  if (value === undefined || value === null) return \"\";\n  if (typeof value === \"string\") return value.trim();\n  if (typeof value === \"number\" || typeof value === \"boolean\") return String(value);\n  if (Array.isArray(value)) return value.map(text).filter(Boolean).join(\" \");\n  if (typeof value === \"object\") {\n    for (const key of [\"text\", \"body\", \"title\", \"name\", \"value\"]) {\n      if (value[key] !== undefined && value[key] !== value) {\n        const nested = text(value[key]);\n        if (nested) return nested;\n      }\n    }\n  }\n  return \"\";\n};\n\nconst parseDate = (value) => {\n  if (value === undefined || value === null || value === \"\") return null;\n  if (typeof value === \"number\" || /^\\d{9,13}$/.test(String(value))) {\n    const n = Number(value);\n    const date = new Date(n < 100000000000 ? n * 1000 : n);\n    return Number.isNaN(date.getTime()) ? null : date;\n  }\n  const date = new Date(value);\n  return Number.isNaN(date.getTime()) ? null : date;\n};\n\nconst asArray = (value) => Array.isArray(value) ? value : [];\n\nlet rawAds = [];\nfor (const item of $input.all()) {\n  const json = item.json;\n  if (Array.isArray(json)) rawAds.push(...json);\n  else if (Array.isArray(json.items)) rawAds.push(...json.items);\n  else if (Array.isArray(json.data)) rawAds.push(...json.data);\n  else rawAds.push(json);\n}\nrawAds = rawAds.filter((ad) => ad && typeof ad === \"object\");\n\nconst seen = new Set();\nconst normalized = [];\n\nfor (const raw of rawAds) {\n  const snapshot = pick(raw, [\"snapshot\", \"adSnapshot\", \"ad_snapshot\"]) || raw;\n  const cards = asArray(pick(snapshot, [\"cards\"]));\n  const videos = asArray(pick(snapshot, [\"videos\"]));\n  const images = asArray(pick(snapshot, [\"images\"]));\n  const firstCard = cards[0] || {};\n\n  const adId = text(pick(raw, [\n    \"adArchiveID\", \"adArchiveId\", \"ad_archive_id\", \"adID\", \"adId\", \"id\"\n  ]));\n\n  const activeValue = pick(raw, [\n    \"isActive\", \"is_active\", \"active\", \"snapshot.isActive\", \"snapshot.is_active\"\n  ]);\n  const endDate = parseDate(pick(raw, [\n    \"endDateFormatted\", \"end_date_formatted\", \"endDate\", \"end_date\", \"snapshot.endDate\"\n  ]));\n  let isActive;\n  if (typeof activeValue === \"boolean\") isActive = activeValue;\n  else if (typeof activeValue === \"string\") {\n    isActive = ![\"false\", \"0\", \"inactive\", \"no\"].includes(activeValue.toLowerCase());\n  } else {\n    // Active-only URLs can omit the flag. A past end date means inactive.\n    isActive = !endDate || endDate.getTime() >= now;\n  }\n  if (!isActive) continue;\n\n  const pageName = text(pick(snapshot, [\"pageName\", \"page_name\", \"page.name\"]))\n    || text(pick(raw, [\"pageName\", \"page_name\"]))\n    || \"Unknown advertiser\";\n\n  const body = text(pick(snapshot, [\"body.text\", \"body\"]))\n    || text(pick(raw, [\"body.text\", \"body\", \"ad_creative_bodies.0\"]))\n    || text(pick(firstCard, [\"body\", \"body.text\"]));\n\n  const title = text(pick(snapshot, [\"title\", \"linkDescription\", \"link_description\"]))\n    || text(pick(raw, [\"title\", \"ad_creative_link_titles.0\"]))\n    || text(pick(firstCard, [\"title\", \"linkDescription\", \"link_description\"]));\n\n  const cta = text(pick(snapshot, [\"ctaText\", \"cta_text\", \"ctaType\", \"cta_type\"]))\n    || text(pick(raw, [\"ctaText\", \"cta_text\", \"ctaType\", \"cta_type\"]))\n    || text(pick(firstCard, [\"ctaText\", \"cta_text\", \"ctaType\", \"cta_type\"]));\n\n  const linkUrl = text(pick(snapshot, [\"linkUrl\", \"link_url\"]))\n    || text(pick(firstCard, [\"linkUrl\", \"link_url\"]))\n    || text(pick(raw, [\"linkUrl\", \"link_url\"]));\n\n  const startDate = parseDate(pick(raw, [\n    \"startDateFormatted\", \"start_date_formatted\", \"startDate\", \"start_date\", \"snapshot.startDate\"\n  ]));\n  const effectiveEnd = endDate && endDate.getTime() < now ? endDate : new Date(now);\n  const daysRunning = startDate\n    ? Math.max(0, Math.floor((effectiveEnd.getTime() - startDate.getTime()) / 86400000))\n    : 0;\n\n  const collationCount = Number(pick(raw, [\"collationCount\", \"collation_count\", \"ads_count\"])) || 0;\n  const variantCount = Math.max(1, cards.length, videos.length, images.length, collationCount);\n\n  let mediaUrl = \"\";\n  let mediaType = \"none\";\n  let mediaMime = \"\";\n  const mediaSources = [...cards, ...videos, ...images];\n  for (const media of mediaSources) {\n    const candidate = text(pick(media, [\n      \"videoHdUrl\", \"video_hd_url\", \"videoSdUrl\", \"video_sd_url\", \"videoUrl\", \"video_url\"\n    ]));\n    if (candidate) {\n      mediaUrl = candidate;\n      mediaType = \"video\";\n      mediaMime = \"video/mp4\";\n      break;\n    }\n  }\n  if (!mediaUrl) {\n    for (const media of mediaSources) {\n      const candidate = text(pick(media, [\n        \"originalImageUrl\", \"original_image_url\", \"resizedImageUrl\",\n        \"resized_image_url\", \"imageUrl\", \"image_url\", \"url\",\n        \"videoPreviewImageUrl\", \"video_preview_image_url\"\n      ]));\n      if (candidate) {\n        mediaUrl = candidate;\n        mediaType = \"image\";\n        mediaMime = /\\.png(?:\\?|$)/i.test(candidate) ? \"image/png\" : \"image/jpeg\";\n        break;\n      }\n    }\n  }\n\n  const libraryUrl = text(pick(raw, [\"adLibraryUrl\", \"ad_library_url\", \"url\"]))\n    || (adId ? `https://www.facebook.com/ads/library/?id=${encodeURIComponent(adId)}` : \"\");\n\n  const dedupeKey = adId || [pageName, title, body, startDate?.toISOString()].join(\"|\").toLowerCase();\n  if (seen.has(dedupeKey)) continue;\n  seen.add(dedupeKey);\n\n  normalized.push({\n    adId: adId || `unknown-${normalized.length + 1}`,\n    adLibraryUrl: libraryUrl,\n    pageName,\n    title,\n    body,\n    cta,\n    linkUrl,\n    displayFormat: text(pick(snapshot, [\"displayFormat\", \"display_format\"])) || mediaType,\n    startDate: startDate ? startDate.toISOString() : \"\",\n    endDate: endDate ? endDate.toISOString() : \"\",\n    daysRunning,\n    variantCount,\n    mediaType,\n    mediaMime,\n    mediaUrl,\n    mediaStatus: mediaUrl ? \"Pending download\" : \"Text only — no media URL\",\n    rawAdsSeen: rawAds.length,\n    activeUniqueAtSelection: 0\n  });\n}\n\nnormalized.sort((a, b) =>\n  b.daysRunning - a.daysRunning ||\n  b.variantCount - a.variantCount ||\n  a.adId.localeCompare(b.adId)\n);\n\nconst selected = normalized.slice(0, maxAds);\nfor (const ad of selected) ad.activeUniqueAtSelection = normalized.length;\n\nif (!selected.length) {\n  throw new Error(\"Apify returned no active, unique ads. Check the Ad Library URL and field map.\");\n}\n\nreturn selected.map((ad) => ({ json: ad }));"
+      },
+      "id": "normalize",
+      "name": "Filter, dedupe + select 10",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -400,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "loop",
+      "name": "Loop Over Items",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -140,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "media-present",
+              "leftValue": "={{ $json.mediaUrl }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "has-media",
+      "name": "Has downloadable media?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        100,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.mediaUrl }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (compatible; n8n-ad-analyzer/1.0)"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          },
+          "timeout": 120000
+        }
+      },
+      "id": "download-media",
+      "name": "Download creative",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        350,
+        100
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const cfg = $(\"Assignment config\").first().json;\nconst incoming = $input.item;\n// The download node replaces JSON with a binary file payload, so always read\n// the ad metadata from its linked Loop Over Items source.\nconst ad = $(\"Loop Over Items\").item.json;\nconst maxBytes = Number(cfg.mediaInlineLimitBytes || 14680064);\nlet mediaStatus = ad.mediaStatus || \"Text only — no media URL\";\nlet inlineData = null;\n\nif (incoming.binary && incoming.binary.data) {\n  try {\n    const buffer = await this.helpers.getBinaryDataBuffer(0, \"data\");\n    if (buffer.length > maxBytes) {\n      mediaStatus = `Text only — ${(buffer.length / 1048576).toFixed(1)} MB media exceeds the 14 MB limit`;\n    } else if (buffer.length === 0) {\n      mediaStatus = \"Text only — downloaded media was empty\";\n    } else {\n      const mimeType = incoming.binary.data.mimeType && incoming.binary.data.mimeType !== \"application/octet-stream\"\n        ? incoming.binary.data.mimeType : ad.mediaMime;\n      inlineData = { mimeType, data: buffer.toString(\"base64\") };\n      mediaStatus = `Attached ${ad.mediaType} (${(buffer.length / 1048576).toFixed(2)} MB)`;\n    }\n  } catch (error) {\n    mediaStatus = `Text only — media read failed: ${error.message}`;\n  }\n} else if (ad.mediaUrl) {\n  const downloadError = incoming.json?.error?.message || incoming.json?.message || \"download failed\";\n  mediaStatus = `Text only — media download failed: ${downloadError}`;\n}\n\nconst prompt = `You are a senior direct-response creative strategist extracting evidence from ONE Facebook ad. Be specific and literal. Never invent a discount, claim, visual, spoken line, or CTA.\n\nReturn ONLY valid JSON with exactly this shape:\n{\n  \"hook\": \"\", \"body\": \"\", \"cta\": \"\", \"language\": \"\",\n  \"english_translation\": \"\",\n  \"scores\": {\"hook\": 0, \"clarity\": 0, \"offer\": 0, \"cta\": 0},\n  \"reason\": \"\"\n}\n\nExtraction rules:\n- For video: hook means the first 3 seconds. Describe the opening visual and transcribe speech/screen text as closely as possible. For image ads: hook is the headline or first visible line.\n- body: the core message after the hook, including concrete benefit, proof, product detail, or offer. Do not substitute generic labels such as \"engaging body copy\".\n- cta: include spoken/on-screen wording and button text. If absent, write \"No explicit CTA\".\n- language: primary language. english_translation: English translation of hook, body, CTA; if already English, write \"Already in English\".\n- scores: integers 0-10 for stopping power of hook, clarity, offer strength/specificity, and CTA clarity. Score only available evidence.\n- reason: one sentence naming a concrete strength or weakness useful to a creative strategist.\n- If media is not attached, say nothing about unseen visuals or unheard speech. Use supplied copy only and do not claim media was reviewed.\n\nAd metadata and available copy:\nAd Library ID: ${ad.adId}\nAdvertiser: ${ad.pageName}\nFormat: ${ad.displayFormat}\nDays running: ${ad.daysRunning}\nVariants: ${ad.variantCount}\nHeadline: ${ad.title || \"Not provided\"}\nPrimary text: ${ad.body || \"Not provided\"}\nButton/CTA metadata: ${ad.cta || \"Not provided\"}\nLanding page: ${ad.linkUrl || \"Not provided\"}\nMedia handling: ${mediaStatus}\n`;\nconst parts = [{ text: prompt }];\nif (inlineData) parts.push({ inlineData });\nreturn [{ json: {\n  ad, mediaStatus,\n  geminiBody: {\n    contents: [{ role: \"user\", parts }],\n    generationConfig: { responseMimeType: \"application/json\", temperature: 0.2 }\n  }\n} }];"
+      },
+      "id": "build-request",
+      "name": "Build Gemini request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        610,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $('Assignment config').first().json.geminiModel }}:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.geminiBody) }}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "id": "gemini-analysis",
+      "name": "Gemini | Extract + score ad",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        870,
+        260
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Gemini Header Auth"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 8000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const request = $(\"Build Gemini request\").item.json;\nconst ad = request.ad;\nconst response = $input.item.json;\nconst fallback = {\n  hook: \"\", body: \"\", cta: \"\", language: \"Unknown\", english_translation: \"\",\n  scores: { hook: 0, clarity: 0, offer: 0, cta: 0 }, reason: \"\"\n};\nconst extractJson = (value) => {\n  if (!value) return null;\n  if (typeof value === \"object\") return value;\n  const cleaned = String(value).trim()\n    .replace(/^```(?:json)?\\s*/i, \"\").replace(/\\s*```$/, \"\");\n  try { return JSON.parse(cleaned); }\n  catch (_) {\n    const start = cleaned.indexOf(\"{\");\n    const end = cleaned.lastIndexOf(\"}\");\n    if (start >= 0 && end > start) return JSON.parse(cleaned.slice(start, end + 1));\n    throw _;\n  }\n};\nconst score = (value) => {\n  const n = Number(value);\n  return Number.isFinite(n) ? Math.min(10, Math.max(0, n)) : 0;\n};\nlet analysis = { ...fallback, scores: { ...fallback.scores } };\nlet analysisError = \"\";\nlet rawModelText = \"\";\ntry {\n  if (response.error) {\n    throw new Error(response.error.message || response.error.error?.message || JSON.stringify(response.error));\n  }\n  rawModelText = response.candidates?.[0]?.content?.parts?.map((part) => part.text || \"\").join(\"\") || \"\";\n  if (!rawModelText) throw new Error(\"Gemini returned no candidate text\");\n  const parsed = extractJson(rawModelText);\n  analysis = {\n    hook: String(parsed.hook ?? \"\"),\n    body: String(parsed.body ?? \"\"),\n    cta: String(parsed.cta ?? \"\"),\n    language: String(parsed.language ?? \"Unknown\"),\n    english_translation: String(parsed.english_translation ?? \"\"),\n    scores: {\n      hook: score(parsed.scores?.hook), clarity: score(parsed.scores?.clarity),\n      offer: score(parsed.scores?.offer), cta: score(parsed.scores?.cta)\n    },\n    reason: String(parsed.reason ?? \"\")\n  };\n  if (!analysis.hook && !analysis.body && !analysis.cta) {\n    throw new Error(\"Gemini JSON contained no extracted ad content\");\n  }\n} catch (error) {\n  analysisError = `Analysis failed: ${error.message}`;\n  analysis.reason = analysisError;\n}\nreturn [{ json: {\n  ...ad, mediaStatus: request.mediaStatus, analysis, analysisError,\n  rawModelText: analysisError ? rawModelText.slice(0, 2000) : \"\"\n} }];"
+      },
+      "id": "parse-analysis",
+      "name": "Parse analysis + keep going",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1130,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "amount": "={{ $('Assignment config').first().json.waitSeconds }}",
+        "unit": "seconds"
+      },
+      "id": "wait",
+      "name": "Wait between ads",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1390,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rowsById = new Map();\nfor (const item of $input.all()) {\n  const row = item.json;\n  if (row?.adId) rowsById.set(row.adId, row);\n}\nconst rows = [...rowsById.values()];\nif (!rows.length) throw new Error(\"No analyzed ads reached the scoring step.\");\nconst maxDays = Math.max(0, ...rows.map((row) => Number(row.daysRunning) || 0));\nconst maxVariants = Math.max(0, ...rows.map((row) => Number(row.variantCount) || 0));\nconst ranked = rows.map((row) => {\n  const scores = row.analysis?.scores || {};\n  const aiAverage = row.analysisError ? 0 :\n    [scores.hook, scores.clarity, scores.offer, scores.cta]\n      .reduce((sum, value) => sum + (Number(value) || 0), 0) / 4;\n  const daysComponent = maxDays ? (Number(row.daysRunning) || 0) / maxDays : 0;\n  const variantsComponent = maxVariants ? (Number(row.variantCount) || 0) / maxVariants : 0;\n  const aiComponent = aiAverage / 10;\n  const finalScore01 = 0.4 * daysComponent + 0.3 * variantsComponent + 0.3 * aiComponent;\n  return {\n    ...row,\n    aiAverage: Number(aiAverage.toFixed(2)),\n    scoreParts: {\n      daysComponent: Number(daysComponent.toFixed(4)),\n      variantsComponent: Number(variantsComponent.toFixed(4)),\n      aiComponent: Number(aiComponent.toFixed(4))\n    },\n    finalScore01: Number(finalScore01.toFixed(4)),\n    finalScore: Number((finalScore01 * 100).toFixed(1))\n  };\n}).sort((a, b) =>\n  b.finalScore01 - a.finalScore01 || b.aiAverage - a.aiAverage ||\n  b.daysRunning - a.daysRunning || a.adId.localeCompare(b.adId)\n).map((row, index) => ({ ...row, rank: index + 1, likelyBest: index === 0 }));\n\nconst cfg = $(\"Assignment config\").first().json;\nconst winner = ranked[0];\nconst winnerWhy = winner.analysisError\n  ? `It ranked first on available data, but its Gemini analysis failed: ${winner.analysisError}`\n  : `${winner.pageName} ran ${winner.daysRunning} days with ${winner.variantCount} variant(s), and its extracted creative averaged ${winner.aiAverage}/10. ${winner.analysis?.reason || \"\"}`;\nreturn [{ json: {\n  reportTitle: cfg.reportTitle || \"Facebook Ad Library Analyzer\",\n  adLibraryUrl: cfg.adLibraryUrl,\n  generatedAt: new Date().toISOString(),\n  rawAdsSeen: Number(ranked[0]?.rawAdsSeen || ranked.length),\n  activeUniqueAtSelection: Number(ranked[0]?.activeUniqueAtSelection || ranked.length),\n  analyzedCount: ranked.length,\n  maxDays, maxVariants,\n  scoring: { daysWeight: 0.4, variantsWeight: 0.3, geminiWeight: 0.3, displayedScale: \"0-100\" },\n  winner: { ...winner, why: winnerWhy },\n  ads: ranked\n} }];"
+      },
+      "id": "score",
+      "name": "Score + rank",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        100,
+        650
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const result = $input.first().json;\nconst evidence = result.ads.slice(0, Math.min(5, result.ads.length)).map((ad) => {\n  const a = ad.analysis || {};\n  return [\n    `Ad ID: ${ad.adId}`, `Advertiser: ${ad.pageName}`,\n    `Days/variants: ${ad.daysRunning}/${ad.variantCount}`,\n    `Hook: ${a.hook || \"Not extracted\"}`, `Body: ${a.body || \"Not extracted\"}`,\n    `CTA: ${a.cta || \"Not extracted\"}`, `Language: ${a.language || \"Unknown\"}`,\n    `Gemini observation: ${a.reason || ad.analysisError || \"None\"}`,\n    `Scores: ${JSON.stringify(a.scores || {})}`, `Final score: ${ad.finalScore}/100`\n  ].join(\"\\n\");\n}).join(\"\\n---\\n\");\nconst prompt = `You are briefing a creative strategist who will produce the next three ad tests. Use only the evidence below. Do not invent product features, prices, results, discounts, testimonials, or urgency.\n\nReturn ONLY valid JSON in exactly this shape:\n{\n  \"hooks\": [\n    {\n      \"hook\": \"A concrete first-3-second hook, including spoken/screen text and the opening visual\",\n      \"angle\": \"The specific angle being tested\",\n      \"why_test\": \"Why this is worthwhile based on the observed ads\",\n      \"based_on_ad_ids\": [\"ad id\"]\n    }\n  ],\n  \"strategy_note\": \"One concise observation about the creative pattern worth testing\"\n}\n\nRules:\n- Return exactly 3 hooks, materially different (not word swaps).\n- Make each executable in the first 3 seconds. Include dialogue/screen text plus visual direction.\n- Ground each in a specific observed hook, offer, CTA, weakness, or score pattern. Do not write generic filler such as \"Unlock the secret\", \"Game changer\", or \"You won't believe this\".\n- If the winning ad is not English, write each hook in that language and add an English gloss in parentheses.\n- Do not repeat an existing hook verbatim unless the test is explicitly a variation; say so in why_test.\n\nObserved ad evidence:\n${evidence}`;\nreturn [{ json: {\n  geminiBody: {\n    contents: [{ role: \"user\", parts: [{ text: prompt }] }],\n    generationConfig: { responseMimeType: \"application/json\", temperature: 0.5 }\n  }\n} }];"
+      },
+      "id": "build-hooks",
+      "name": "Build hook-test brief",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        360,
+        650
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $('Assignment config').first().json.geminiModel }}:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.geminiBody) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "gemini-hooks",
+      "name": "Gemini | 3 hooks to test",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        620,
+        650
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Gemini Header Auth"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 8000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const base = $(\"Score + rank\").first().json;\nconst response = $input.first().json;\nconst escapeHtml = (value) => String(value ?? \"\")\n  .replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\")\n  .replace(/\"/g, \"&quot;\").replace(/'/g, \"&#039;\");\nconst extractJson = (value) => {\n  if (!value) return null;\n  if (typeof value === \"object\") return value;\n  const cleaned = String(value).trim()\n    .replace(/^```(?:json)?\\s*/i, \"\").replace(/\\s*```$/, \"\");\n  try { return JSON.parse(cleaned); }\n  catch (_) {\n    const start = cleaned.indexOf(\"{\");\n    const end = cleaned.lastIndexOf(\"}\");\n    if (start >= 0 && end > start) return JSON.parse(cleaned.slice(start, end + 1));\n    throw _;\n  }\n};\n\nlet hooks = [];\nlet strategyNote = \"\";\nlet hooksError = \"\";\ntry {\n  if (response.error) throw new Error(response.error.message || JSON.stringify(response.error));\n  const modelText = response.candidates?.[0]?.content?.parts?.map((part) => part.text || \"\").join(\"\") || \"\";\n  if (!modelText) throw new Error(\"Gemini returned no hook suggestions\");\n  const parsed = extractJson(modelText);\n  hooks = (Array.isArray(parsed.hooks) ? parsed.hooks : []).slice(0, 3).map((item) => {\n    if (typeof item === \"string\") return { hook: item, angle: \"\", why_test: \"\", based_on_ad_ids: [] };\n    return {\n      hook: String(item.hook || \"\"), angle: String(item.angle || \"\"),\n      why_test: String(item.why_test || \"\"),\n      based_on_ad_ids: Array.isArray(item.based_on_ad_ids) ? item.based_on_ad_ids : []\n    };\n  }).filter((item) => item.hook);\n  strategyNote = String(parsed.strategy_note || \"\");\n  if (hooks.length !== 3) throw new Error(`Expected 3 hooks, received ${hooks.length}`);\n} catch (error) {\n  hooksError = `Hook generation failed: ${error.message}`;\n}\n\nif (!hooks.length) {\n  hooks = base.ads.slice(0, 3).map((ad, index) => ({\n    hook: `Open with the first line/visual from ad ${ad.adId}, then test: \"${(ad.analysis?.hook || ad.title || ad.body || \"State the concrete offer\").slice(0, 120)}\"`,\n    angle: index === 0 ? \"Rebuild the strongest observed opening\" : \"Reframe an observed message as the opening\",\n    why_test: `Fallback derived only from ad ${ad.adId}; rerun the hooks node for model-written variants.`,\n    based_on_ad_ids: [ad.adId]\n  }));\n  while (hooks.length < 3) {\n    hooks.push({\n      hook: \"Show the product/use case in the first frame, then state the clearest observed offer verbatim.\",\n      angle: \"Offer-first fallback\",\n      why_test: \"Fallback used because there was not enough extracted copy for a model-generated variant.\",\n      based_on_ad_ids: base.ads[0] ? [base.ads[0].adId] : []\n    });\n  }\n  strategyNote = \"Fallback hooks are explicitly marked because the Gemini suggestion call did not return three usable hooks.\";\n}\n\nconst fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString(\"en-GB\", {\n  day: \"2-digit\", month: \"short\", year: \"numeric\", timeZone: \"UTC\"\n}) : \"Unknown\";\nconst winner = base.winner;\nconst bestScores = winner.analysis?.scores || {};\nconst rows = base.ads.map((ad) => {\n  const a = ad.analysis || {};\n  const s = a.scores || {};\n  const status = ad.analysisError\n    ? `<span class=\"bad\">${escapeHtml(ad.analysisError)}</span>`\n    : `<span class=\"ok\">Analyzed</span><br><small>${escapeHtml(ad.mediaStatus)}</small>`;\n  return `<tr class=\"${ad.likelyBest ? \"winner-row\" : \"\"}\">\n    <td class=\"rank\">${ad.rank}${ad.likelyBest ? \" ★\" : \"\"}</td>\n    <td><strong>${escapeHtml(ad.pageName)}</strong><br><small><a href=\"${escapeHtml(ad.adLibraryUrl)}\">Ad ${escapeHtml(ad.adId)}</a> · ${escapeHtml(ad.displayFormat)}</small></td>\n    <td>${escapeHtml(a.hook || \"—\")}<br><small>${escapeHtml(a.language || \"\")}</small></td>\n    <td>${escapeHtml(a.body || \"—\")}</td>\n    <td>${escapeHtml(a.cta || \"—\")}</td>\n    <td class=\"num\">${ad.daysRunning}<br><small>${escapeHtml(fmtDate(ad.startDate))}</small></td>\n    <td class=\"num\">${ad.variantCount}</td>\n    <td class=\"num\">${ad.aiAverage.toFixed(1)}<br><small>H ${Number(s.hook || 0)} · C ${Number(s.clarity || 0)} · O ${Number(s.offer || 0)} · CTA ${Number(s.cta || 0)}</small></td>\n    <td class=\"num score\">${ad.finalScore.toFixed(1)}<br><small>${(ad.scoreParts.daysComponent * 100).toFixed(0)}% D · ${(ad.scoreParts.variantsComponent * 100).toFixed(0)}% V · ${(ad.scoreParts.aiComponent * 100).toFixed(0)}% AI</small></td>\n    <td>${status}</td></tr>`;\n}).join(\"\");\nconst hookCards = hooks.map((item, index) => `<div class=\"hook\">\n  <div class=\"hook-number\">0${index + 1}</div><div><h3>${escapeHtml(item.hook)}</h3>\n  ${item.angle ? `<p><strong>Test angle:</strong> ${escapeHtml(item.angle)}</p>` : \"\"}\n  ${item.why_test ? `<p><strong>Why test it:</strong> ${escapeHtml(item.why_test)}</p>` : \"\"}\n  ${item.based_on_ad_ids.length ? `<p class=\"small\">Based on ad ${escapeHtml(item.based_on_ad_ids.join(\", \"))}</p>` : \"\"}\n  </div></div>`).join(\"\");\nconst translationRows = base.ads.map((ad) => `<details>\n  <summary>#${ad.rank} ${escapeHtml(ad.pageName)} — ${escapeHtml(ad.analysis?.language || \"Unknown\")}</summary>\n  <p><strong>English translation:</strong> ${escapeHtml(ad.analysis?.english_translation || \"Not available\")}</p>\n  <p><strong>Analyst observation:</strong> ${escapeHtml(ad.analysis?.reason || ad.analysisError || \"Not available\")}</p>\n  <p><strong>Media status:</strong> ${escapeHtml(ad.mediaStatus || \"Unknown\")}</p>\n</details>`).join(\"\");\n\nconst html = `<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>${escapeHtml(base.reportTitle)}</title>\n<style>\n:root{--ink:#17211b;--muted:#647067;--line:#dce2dd;--paper:#f5f6f2;--card:#fff;--green:#176b45;--lime:#dff36a;--red:#a43832}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif}.wrap{max-width:1400px;margin:auto;padding:42px}header{border-bottom:3px solid var(--ink);padding-bottom:22px;margin-bottom:26px}h1{font-size:34px;line-height:1.1;margin:0 0 8px;letter-spacing:-1px}h2{font-size:22px;margin:34px 0 14px;letter-spacing:-.3px}h3{font-size:16px;margin:0 0 8px}p{margin:7px 0}a{color:var(--green);text-decoration:none}small,.small{color:var(--muted);font-size:11px}.meta{display:flex;gap:18px;flex-wrap:wrap;color:var(--muted)}.grid{display:grid;grid-template-columns:1.35fr 1fr;gap:18px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px}.winner{background:var(--ink);color:#fff;border:0}.winner small,.winner a{color:#cbd5ce}.winner .tag{display:inline-block;background:var(--lime);color:var(--ink);padding:4px 10px;border-radius:99px;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.7px}.winner h2{margin:12px 0 8px;font-size:28px}.winner blockquote{font-size:18px;line-height:1.45;margin:16px 0;border-left:3px solid var(--lime);padding-left:14px}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}.stat{border-top:1px solid #465048;padding-top:8px}.stat b{display:block;font-size:21px}.formula{font-size:12px}.table-wrap{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:12px}table{border-collapse:collapse;width:100%;min-width:1250px}th{text-align:left;background:#e9ede8;font-size:11px;text-transform:uppercase;letter-spacing:.5px;padding:11px 9px;vertical-align:bottom}td{padding:12px 9px;border-top:1px solid var(--line);vertical-align:top;max-width:270px}.winner-row{background:#f3f8d9}.rank{font-weight:800;font-size:17px}.num{text-align:center;white-space:nowrap}.score{font-size:17px;font-weight:800}.ok{color:var(--green);font-weight:700}.bad{color:var(--red);font-weight:700}.hook{display:flex;gap:16px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px;margin:12px 0}.hook-number{font-size:28px;font-weight:800;color:#8ba62b;min-width:46px}details{background:#fff;border:1px solid var(--line);border-radius:8px;padding:11px 14px;margin:8px 0}summary{cursor:pointer;font-weight:650}.limitation{border-left:5px solid #c37a23;background:#fff7e9;padding:16px 20px;margin-top:26px}footer{margin-top:28px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}.notice{background:#fff0ee;border:1px solid #e8b9b3;color:var(--red);padding:12px 16px;border-radius:8px}@media(max-width:850px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.wrap{padding:20px}}@media print{body{background:#fff}.wrap{max-width:none;padding:0}.card,.hook,details{break-inside:avoid}tr{break-inside:avoid}.table-wrap{overflow:visible}table{min-width:0;font-size:9px}th,td{padding:6px;max-width:170px}h2{margin-top:22px}a{color:inherit}@page{size:A4 landscape;margin:10mm}}\n</style></head><body><main class=\"wrap\">\n<header><div class=\"meta\"><span>Creative evidence report</span><span>${escapeHtml(new Date(base.generatedAt).toLocaleString(\"en-GB\", { timeZone: \"Asia/Kolkata\" }))} IST</span></div><h1>${escapeHtml(base.reportTitle)}</h1><div class=\"meta\"><span>${base.rawAdsSeen} scraped</span><span>${base.activeUniqueAtSelection} active + unique</span><span>${base.analyzedCount} analyzed</span><span>Source: <a href=\"${escapeHtml(base.adLibraryUrl)}\">Facebook Ad Library</a></span></div></header>\n<section class=\"grid\"><article class=\"card winner\"><span class=\"tag\">Likely best ad · estimate</span><h2>#${winner.rank} ${escapeHtml(winner.pageName)}</h2><p>${escapeHtml(winner.why)}</p><blockquote>${escapeHtml(winner.analysis?.hook || \"Extraction unavailable\")}</blockquote><p><strong>Why it works / what to verify:</strong> ${escapeHtml(winner.analysis?.reason || winner.why)}</p><div class=\"stats\"><div class=\"stat\"><b>${winner.daysRunning}</b>days running</div><div class=\"stat\"><b>${winner.variantCount}</b>variants</div><div class=\"stat\"><b>${winner.aiAverage.toFixed(1)}/10</b>avg Gemini score</div><div class=\"stat\"><b>${winner.finalScore.toFixed(1)}</b>final / 100</div></div></article>\n<aside class=\"card\"><h2>How the winner was estimated</h2><p class=\"formula\"><strong>Final score = 40% longevity + 30% variants + 30% Gemini score.</strong><br>Longevity is normalized by the longest-running ad (${base.maxDays} days). Variants are normalized by the largest variant count (${base.maxVariants}). Gemini is the mean of hook, clarity, offer, and CTA, each scored 0–10.</p><p class=\"formula\"><strong>Winner components:</strong><br>Days ${(winner.scoreParts.daysComponent * 100).toFixed(0)}% × 40% + variants ${(winner.scoreParts.variantsComponent * 100).toFixed(0)}% × 30% + Gemini ${(winner.scoreParts.aiComponent * 100).toFixed(0)}% × 30% = <strong>${winner.finalScore.toFixed(1)}/100</strong>.</p><p class=\"formula\"><strong>Gemini subscores:</strong> Hook ${Number(bestScores.hook || 0)}/10 · Clarity ${Number(bestScores.clarity || 0)}/10 · Offer ${Number(bestScores.offer || 0)}/10 · CTA ${Number(bestScores.cta || 0)}/10.</p><p class=\"small\">Selection takes up to 10 active, deduplicated ads. Creative arrays are counted as variants; only the first downloadable creative is sent for multimodal analysis.</p></aside></section>\n<h2>All analyzed ads</h2><div class=\"table-wrap\"><table><thead><tr><th>Rank</th><th>Advertiser / ad</th><th>Extracted hook</th><th>Body</th><th>CTA</th><th>Days</th><th>Variants</th><th>Gemini avg</th><th>Final score</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>\n<h2>3 new hooks to test</h2>${hooksError ? `<p class=\"notice\">${escapeHtml(hooksError)}. Transparent fallback hooks are shown below.</p>` : \"\"}${strategyNote ? `<p><strong>Test strategy:</strong> ${escapeHtml(strategyNote)}</p>` : \"\"}${hookCards}\n<h2>Extraction notes & translations</h2>${translationRows}\n<div class=\"limitation\"><strong>Limitation:</strong> Facebook Ad Library does not provide CTR, conversions, or spend for these ads. The winner is an estimate based on longevity, variant count, and Gemini's creative assessment—not proof of performance.</div>\n<footer>Generated by an n8n workflow using Apify + Gemini. Open this HTML in a browser and print to PDF. Media is analyzed only when attached; text-only fallbacks and failed analyses are marked above.</footer>\n</main></body></html>`;\nconst fileName = `facebook-ad-analysis-${new Date(base.generatedAt).toISOString().slice(0, 10)}.html`;\nconst file = await this.helpers.prepareBinaryData(Buffer.from(html, \"utf8\"), fileName, \"text/html\");\nreturn [{ json: {\n  fileName, likelyBestAd: base.winner, ads: base.ads, hooks, hooksError,\n  strategyNote, generatedAt: base.generatedAt\n}, binary: { data: file } }];"
+      },
+      "id": "report",
+      "name": "Build downloadable HTML report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        650
+      ]
+    },
+    {
+      "parameters": {
+        "content": "**No API keys belong in this JSON.**\n\n1. Create n8n **Header Auth** credential `Apify Header Auth`: Name = `Authorization`, Value = `Bearer YOUR_APIFY_TOKEN`.\n2. Create `Gemini Header Auth`: Name = `x-goog-api-key`, Value = your Gemini API key.\n3. Select each credential in its HTTP Request node.\n4. Paste the Ad Library URL in **Assignment config**.\n\nThen execute the manual trigger.",
+        "height": 320,
+        "width": 420,
+        "color": 4
+      },
+      "id": "note-credentials",
+      "name": "START HERE | Credentials",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1120,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "content": "The last node outputs **facebook-ad-analysis-YYYY-MM-DD.html** in the `data` binary field. Open it in a browser and print to PDF.\n\nPer-ad download/Gemini failures are marked in the report and do not stop the loop. Media over 14 MB is analyzed text-only. Each ad is followed by a 15-second wait.",
+        "height": 230,
+        "width": 500,
+        "color": 5
+      },
+      "id": "note-output",
+      "name": "OUTPUT + FAILURE HANDLING",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        760,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "content": "`sample_ad.json` was not available when this was generated. Compare its keys with the path lists at the top of **Filter, dedupe + select 10**. That is the only node to change for actor schema differences.",
+        "height": 210,
+        "width": 370,
+        "color": 3
+      },
+      "id": "note-sample",
+      "name": "SAMPLE FIELD MAP",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        -100
+      ]
+    }
+  ],
+  "connections": {
+    "When clicking ‘Test workflow’": {
+      "main": [
+        [
+          {
+            "node": "Assignment config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assignment config": {
+      "main": [
+        [
+          {
+            "node": "Apify | Run actor + get items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify | Run actor + get items": {
+      "main": [
+        [
+          {
+            "node": "Filter, dedupe + select 10",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter, dedupe + select 10": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Score + rank",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Has downloadable media?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has downloadable media?": {
+      "main": [
+        [
+          {
+            "node": "Download creative",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Gemini request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download creative": {
+      "main": [
+        [
+          {
+            "node": "Build Gemini request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Gemini request": {
+      "main": [
+        [
+          {
+            "node": "Gemini | Extract + score ad",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini | Extract + score ad": {
+      "main": [
+        [
+          {
+            "node": "Parse analysis + keep going",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse analysis + keep going": {
+      "main": [
+        [
+          {
+            "node": "Wait between ads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait between ads": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score + rank": {
+      "main": [
+        [
+          {
+            "node": "Build hook-test brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build hook-test brief": {
+      "main": [
+        [
+          {
+            "node": "Gemini | 3 hooks to test",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini | 3 hooks to test": {
+      "main": [
+        [
+          {
+            "node": "Build downloadable HTML report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "timezone": "Asia/Kolkata"
+  },
+  "staticData": null,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

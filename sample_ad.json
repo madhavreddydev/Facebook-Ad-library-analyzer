@@ -1,0 +1,152 @@
+{
+  "inputUrl": "https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=IN&is_targeted_country=false&media_type=all&q=%22MySivi%22&search_type=keyword_exact_phrase&sort_data...",
+  "pageInfo": {
+    "adLibrarySystemStatus": {
+      "systemStatus": {
+        "status": "NO_KNOWN_ISSUES",
+        "activeIssues": [
+          {
+            "product": "Ad Library",
+            "status": "NO_KNOWN_ISSUES"
+          },
+          {
+            "product": "Ad Library Report",
+            "status": "NO_KNOWN_ISSUES"
+          },
+          {
+            "product": "Ad Library API",
+            "status": "NO_KNOWN_ISSUES"
+          }
+        ]
+      }
+    },
+    "xfbAdLibraryIsCaptchaRequired": false,
+    "page": null,
+    "adLibraryUser": null
+  },
+  "pageID": "974103675777955",
+  "adArchiveID": "2274863216692701",
+  "startDateFormatted": "2026-10-16T07:00:00.000Z",
+  "endDateFormatted": "2026-12-10T08:00:00.000Z",
+  "adArchiveId": "2274863216692701",
+  "collationCount": 1,
+  "collationId": "1142620171782887",
+  "pageId": "974103675777955",
+  "snapshot": {
+    "brandedContent": null,
+    "pageId": "974103675777955",
+    "pageIsDeleted": false,
+    "pageProfileUri": "https://www.facebook.com/61584601834661/",
+    "rootResharedPost": null,
+    "byline": null,
+    "disclaimerLabel": null,
+    "pageName": "MySivi Spoken English App",
+    "pageProfilePictureUrl": "https://scontent-hou1-1.xx.fbcdn.net/v/t39.35426-6/853780193_2135771373721481_332915523657763307_n.jpg?stp=dst-jpg_s60x60_tt6&_nc_cat=103&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=...",
+    "event": null,
+    "caption": "play.google.com",
+    "ctaText": "Install now",
+    "cards": [
+      {
+        "body": "🌍 Speak English fluently with the power of AI! 🧠 Try MySivi for real progress. Start your trial now at just ₹1/-! 🔓💬 \n\n#LearnEnglish #AIpowered #MySivi #FluencyJourney 🚀",
+        "ctaType": "INSTALL_MOBILE_APP",
+        "caption": "",
+        "linkDescription": null,
+        "linkUrl": "http://play.google.com/store/apps/details?id=com.practice.ninja_study",
+        "title": "MySivi Se Shuru Karo – Sirf ₹1 Mein",
+        "ctaText": "Install Now",
+        "videoHdUrl": "https://video-hou1-1.xx.fbcdn.net/o1/v/t2/f2/m366/AQOPMXsTGFB9iCO1JimDIHG8Sm4id3Oh40eqwlKZdOU03RtWVbqoPXUzMvxsqmowC12TbssHWODc14tX-uF6dt8G12T5jZOpzRDsOsCO3PS-Vw.mp4?_nc_cat=105&_nc...",
+        "videoPreviewImageUrl": "https://scontent-hou1-1.xx.fbcdn.net/v/t39.35426-6/850320302_1493887122885019_4271467673075302104_n.jpg?_nc_cat=109&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=sasd8PU...",
+        "videoSdUrl": "https://video-hou1-1.xx.fbcdn.net/o1/v/t2/f2/m412/AQMV7hATDxrREpV_xrZU4bOeDwQCGVzrMys3dBPE_Ycm3h1FibwIjpm3CXMRkhZC90AlpJWCoj-h8jdXuWS4U4MrNXX3uDS8AduMjV_3Lg.mp4?_nc_cat=108&_nc_sid...",
+        "watermarkedVideoHdUrl": null,
+        "watermarkedVideoSdUrl": null,
+        "imageCrops": [],
+        "originalImageUrl": null,
+        "resizedImageUrl": null,
+        "watermarkedResizedImageUrl": null
+      },
+      {
+        "body": "🌍 Speak English fluently with the power of AI! 🧠 Try MySivi for real progress. Start your trial now at just ₹1/-! 🔓💬 \n\n#LearnEnglish #AIpowered #MySivi #FluencyJourney 🚀",
+        "ctaType": "INSTALL_MOBILE_APP",
+        "caption": "",
+        "linkDescription": null,
+        "linkUrl": "http://play.google.com/store/apps/details?id=com.practice.ninja_study",
+        "title": "MySivi Se Shuru Karo – Sirf ₹1 Mein",
+        "ctaText": "Install Now",
+        "videoHdUrl": "https://video-hou1-1.xx.fbcdn.net/o1/v/t2/f2/m366/AQMAPocxB8h3901wcJh5Dj0DJ1XgPJs44barMWpbTKxfG4gm--zIUtX80NVLs9vaxXNL0laqtma7CIJZPe8OtKGyimOdjeHE8alSH6adhG_hAg.mp4?_nc_cat=101&_nc...",
+        "videoPreviewImageUrl": "https://scontent-hou1-1.xx.fbcdn.net/v/t39.35426-6/853158779_28369823489355424_2622438288916679967_n.jpg?_nc_cat=103&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=026od-...",
+        "videoSdUrl": "https://video-hou1-1.xx.fbcdn.net/o1/v/t2/f2/m412/AQMc9M47zmgDqxFU8UHf3hbXMhwbTCGPmzy3bQZ4ANexuwCYb6piluGubMEtr5zhY4P9j3R8VVIcQ4aI43risNTRPlaqeoDKSdbstEfecg.mp4?_nc_cat=101&_nc_sid...",
+        "watermarkedVideoHdUrl": null,
+        "watermarkedVideoSdUrl": null,
+        "imageCrops": [],
+        "originalImageUrl": null,
+        "resizedImageUrl": null,
+        "watermarkedResizedImageUrl": null
+      }
+    ],
+    "body": {
+      "text": "🌍 Speak English fluently with the power of AI! 🧠 Try MySivi for real progress. Start your trial now at just ₹1/-! 🔓💬 \n\n#LearnEnglish #AIpowered #MySivi #FluencyJourney 🚀"
+    },
+    "ctaType": "INSTALL_MOBILE_APP",
+    "displayFormat": "DCO",
+    "linkDescription": null,
+    "linkUrl": "http://play.google.com/store/apps/details?id=com.practice.ninja_study",
+    "images": [],
+    "pageCategories": [
+      "School"
+    ],
+    "pageLikeCount": 1640,
+    "title": "MySivi Se Shuru Karo – Sirf ₹1 Mein",
+    "videos": [],
+    "isReshared": false,
+    "extraLinks": [],
+    "extraTexts": [],
+    "extraImages": [],
+    "extraVideos": [],
+    "countryIsoCode": null,
+    "brazilTaxId": null,
+    "additionalInfo": null,
+    "ecCertificates": []
+  },
+  "isActive": true,
+  "hasUserReported": false,
+  "reportCount": null,
+  "menuItems": [],
+  "stateMediaRunLabel": null,
+  "pageIsDeleted": false,
+  "pageName": "MySivi Spoken English App",
+  "impressionsWithIndex": {
+    "impressionsText": null,
+    "impressionsIndex": -1
+  },
+  "gatedType": "ELIGIBLE",
+  "categories": [
+    "UNKNOWN"
+  ],
+  "isAaaEligible": false,
+  "containsDigitalCreatedMedia": false,
+  "reachEstimate": null,
+  "currency": "",
+  "spend": null,
+  "endDate": 1796889600,
+  "publisherPlatform": [
+    "FACEBOOK",
+    "INSTAGRAM",
+    "AUDIENCE_NETWORK"
+  ],
+  "startDate": 1792134000,
+  "containsSensitiveContent": false,
+  "totalActiveTime": null,
+  "regionalRegulationData": {
+    "finserv": {
+      "isDeemedFinserv": false,
+      "isLimitedDelivery": false
+    },
+    "twAntiScam": {
+      "isLimitedDelivery": false
+    }
+  },
+  "hideDataStatus": "NONE",
+  "fevInfo": null,
+  "adId": null,
+  "targetedOrReachedCountries": []
+}
