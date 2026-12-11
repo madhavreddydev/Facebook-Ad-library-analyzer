@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { buildOutput, writeOutput } = require('./export_output');
 
 const ROOT = __dirname;
 const RUNS = path.join(ROOT, 'runs');
@@ -163,8 +164,11 @@ async function callGemini(body, label) {
   const fileName = reportFile?.fileName || `facebook-ad-analysis-${new Date().toISOString().slice(0, 10)}.html`;
   fs.writeFileSync(path.join(RUNS, fileName), reportFile.buffer);
   fs.writeFileSync(path.join(RUNS, 'report.json'), JSON.stringify(report[0].json, null, 2));
+  const { hooks, hooksError, strategyNote } = report[0].json;
+  const outputFile = writeOutput(buildOutput({ ranked, hooks, hooksError, strategyNote, mode: 'live-gemini' }));
   console.log(`\nCompleted ${extracted.length} ads. Winner: ${ranked.winner.adId} (${ranked.winner.finalScore}/100)`);
   console.log(`Report: ${path.join(RUNS, fileName)}`);
+  console.log(`Output: ${outputFile}`);
 })().catch((error) => {
   console.error(error.stack || error);
   process.exit(1);
